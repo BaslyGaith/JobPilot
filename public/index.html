@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JobPilot</title>
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Job<span>Pilot</span></div>
+    <nav id="nav">
+      <a href="#tableau">Tableau de bord</a>
+      <a href="#coller">📋 Coller une annonce</a>
+      <a href="#bidata">📊 Annonce BI / Data</a>
+      <a href="#offres">Offres</a>
+      <a href="#candidatures">Candidatures</a>
+      <a href="#pistes">Pistes et CV</a>
+      <a href="#modeles">Modèles spontanés</a>
+      <a href="#exclues">Écartées</a>
+      <a href="#historique">Historique</a>
+      <a href="#profil">Profil</a>
+      <a href="#reglages">Réglages</a>
+    </nav>
+  </header>
+
+  <main>
+    <div id="banner" class="banner" hidden></div>
+
+    <!-- Tableau de bord -->
+    <section id="tableau" class="view">
+      <div class="row between">
+        <h1>Tableau de bord</h1>
+        <div class="row">
+          <button id="btn-sync" class="ghost">Mettre à jour les statuts</button>
+          <button id="btn-stop" class="danger" hidden>Arrêter</button>
+          <button id="btn-run" class="primary">Lancer maintenant (tout)</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Pays</h2>
+        <div class="row wrap flags" id="country-picker"></div>
+        <p class="muted small" id="country-hint"></p>
+      </div>
+      <div class="card focus">
+        <h2>Recherche ciblée</h2>
+        <p class="muted small">Lance une recherche sur une seule piste, avec son CV. Pour BI / Data, Full Stack et QA, JobPilot visite les ESN et garde celles qui ont une offre ouverte <b>ou</b> dont le site montre cette spécialité (ex. Power BI, décisionnel) : brouillon Gmail avec le CV de la piste. Les autres ESN restent disponibles pour plus tard.</p>
+        <div class="row wrap" id="focus-buttons">
+          <button class="focus-btn" data-only="data">📊 BI / Data seulement</button>
+          <button class="focus-btn" data-only="fullstack">💻 Full Stack seulement</button>
+          <button class="focus-btn" data-only="qa">🧪 QA / Test seulement</button>
+          <button class="focus-btn" data-only="spontane">✉️ Candidatures spontanées seulement</button>
+        </div>
+      </div>
+      <div id="setup" class="card setup" hidden></div>
+      <h2>Aujourd’hui, par piste</h2>
+      <div class="kpis" id="tracks-today"></div>
+      <h2>Au total</h2>
+      <div class="kpis" id="kpis"></div>
+      <div class="card">
+        <div class="row between">
+          <h2>Exécution en direct</h2>
+          <span id="run-step" class="muted"></span>
+        </div>
+        <div id="run-meta" class="muted small"></div>
+        <ol id="events" class="events"></ol>
+      </div>
+      <p class="muted small" id="footnote"></p>
+    </section>
+
+    <!-- Offres -->
+    <section id="offres" class="view" hidden>
+      <div class="row between">
+        <h1>Offres d’emploi</h1>
+        <div class="row wrap">
+          <select id="offer-track"><option value="">Toutes les pistes</option></select>
+          <select id="offer-status">
+            <option value="">Tous les statuts</option>
+            <option value="à_postuler" selected>À postuler toi-même</option>
+            <option value="brouillon">Brouillon Gmail</option>
+            <option value="postulé">Postulé</option>
+            <option value="réponse">Réponse reçue</option>
+            <option value="doublon">Doublon (déjà contacté)</option>
+            <option value="ignorée">Ignorées</option>
+            <option value="exclue">Exclues</option>
+          </select>
+        </div>
+      </div>
+      <p class="muted small">Les offres <b>avec e-mail</b> deviennent des brouillons Gmail. Les autres sont ici, avec le lien pour postuler : utilise le CV de la piste indiquée, puis clique sur « J’ai postulé ».</p>
+      <div class="table-wrap"><table id="offers-table">
+        <thead><tr><th>Piste</th><th>Poste</th><th>Entreprise</th><th>Score</th><th>Contact</th><th>Statut</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </section>
+
+    <!-- Candidatures -->
+    <!-- Coller une annonce -->
+    <section id="coller" class="view" hidden>
+      <h1>📋 Coller une annonce</h1>
+      <p class="muted">Copie le texte d’une publication (LinkedIn, e-mail, site…) ou fais une capture d’écran, puis dépose-la ici. JobPilot trouve l’adresse, devine le poste, le compare au CV de la piste et prépare le mail. <b>Rien n’est envoyé</b> : tu relis, puis tu crées le brouillon Gmail. Plusieurs annonces d’un coup : sépare-les par une ligne <code>---</code>.</p>
+      <form id="paste-form" class="card">
+        <textarea id="paste-text" rows="9" placeholder="Colle ici le texte de l’annonce…"></textarea>
+        <div id="paste-drop" class="drop">🖼️ Captures d’écran : glisse-les ici, colle-les avec Ctrl+V, ou <label class="link-like">choisis-les<input type="file" id="paste-files" accept="image/*" multiple hidden></label>
+          <div id="paste-thumbs" class="thumbs"></div>
+        </div>
+        <div class="row"><button class="primary" id="paste-go">Analyser</button><span id="paste-wait" class="muted small" hidden>Analyse en cours… La première capture peut prendre une minute (JobPilot télécharge une seule fois la lecture du français).</span></div>
+      </form>
+      <div id="paste-results"></div>
+    </section>
+
+    <!-- Annonce BI / Data -->
+    <section id="bidata" class="view" hidden>
+      <h1>📊 Annonce BI / Data</h1>
+      <p class="muted">Pour les postes BI / Data vus sur LinkedIn : colle la publication (ou une capture). JobPilot trouve <b>le nom de l’entreprise</b> et <b>l’adresse e-mail</b>, puis écrit le mail avec <b>ton CV BI / Data uniquement</b>. Rien n’est envoyé : tu relis, puis tu crées le brouillon Gmail.</p>
+      <form id="bi-form" class="card">
+        <textarea id="bi-text" rows="9" placeholder="Colle ici la publication LinkedIn du poste BI / Data…"></textarea>
+        <div id="bi-drop" class="drop">🖼️ Captures d’écran : glisse-les ici, colle-les avec Ctrl+V, ou <label class="link-like">choisis-les<input type="file" id="bi-files" accept="image/*" multiple hidden></label>
+          <div id="bi-thumbs" class="thumbs"></div>
+        </div>
+        <div class="row"><button class="primary" id="bi-go">Analyser</button><span id="bi-wait" class="muted small" hidden>Analyse en cours…</span></div>
+      </form>
+      <div id="bi-results"></div>
+    </section>
+
+    <section id="candidatures" class="view" hidden>
+      <div class="row between">
+        <h1>Candidatures par e-mail</h1>
+        <input id="app-filter" type="search" placeholder="Filtrer par entreprise ou adresse">
+      </div>
+      <div class="table-wrap"><table id="apps-table">
+        <thead><tr><th>Entreprise</th><th>Piste</th><th>Adresse</th><th>Preuve</th><th>Statut</th><th>Date</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </section>
+
+    <!-- Pistes -->
+    <section id="pistes" class="view" hidden>
+      <h1>Pistes et CV</h1>
+      <p class="muted">Chaque piste a son CV, son quota quotidien et ses mots-clés. Les mots-clés sont séparés par des virgules ; les accents et majuscules ne comptent pas. Un mot du <b>titre</b> vaut 5 points, un mot de la <b>description</b> 1 point ; une offre est gardée à partir de 7 points et va dans la piste où elle a le meilleur score.</p>
+      <div id="tracks-list"></div>
+    </section>
+
+    <!-- Modèles spontanés -->
+    <section id="modeles" class="view" hidden>
+      <h1>Modèles des candidatures spontanées</h1>
+      <p class="muted">Variables : <span id="vars"></span>. Une ligne dont toutes les variables sont vides est retirée. Les modèles des réponses aux offres sont dans « Pistes et CV ».</p>
+      <div class="grid2">
+        <div class="card" data-tpl="esn">
+          <h2>Pour les ESN</h2>
+          <label>Objet <input name="subject"></label>
+          <label>Message <textarea name="body" rows="16"></textarea></label>
+          <details><summary>Aperçu</summary><div class="preview"></div></details>
+        </div>
+        <div class="card" data-tpl="recruteur">
+          <h2>Pour les cabinets de recrutement</h2>
+          <label>Objet <input name="subject"></label>
+          <label>Message <textarea name="body" rows="16"></textarea></label>
+          <details><summary>Aperçu</summary><div class="preview"></div></details>
+        </div>
+        <div class="card" data-tpl="entreprise">
+          <h2>Pour les autres entreprises (La Bonne Boîte : banques, industrie…)</h2>
+          <label>Objet <input name="subject"></label>
+          <label>Message <textarea name="body" rows="16"></textarea></label>
+          <details><summary>Aperçu</summary><div class="preview"></div></details>
+        </div>
+      </div>
+      <div class="row">
+        <button id="tpl-save" class="primary">Enregistrer</button>
+        <button id="tpl-reset" class="ghost">Revenir aux modèles d’origine</button>
+      </div>
+    </section>
+
+    <!-- Écartées -->
+    <section id="exclues" class="view" hidden>
+      <h1>Écartées et exclusions</h1>
+      <div class="card">
+        <h2>Ne jamais contacter</h2>
+        <form id="excl-form" class="row wrap">
+          <select name="kind">
+            <option value="domain">Domaine (ex. societe.fr)</option>
+            <option value="email">Adresse e-mail</option>
+            <option value="siren">SIREN</option>
+          </select>
+          <input name="value" required placeholder="valeur">
+          <input name="reason" placeholder="raison (facultatif)">
+          <button class="primary">Ajouter</button>
+        </form>
+        <ul id="excl-list" class="list"></ul>
+      </div>
+      <div class="card">
+        <div class="row between">
+          <h2>Entreprises examinées sans brouillon</h2>
+          <select id="comp-filter">
+            <option value="">Toutes</option>
+            <option value="no_site">Site officiel introuvable</option>
+            <option value="no_email">Pas d’adresse utilisable</option>
+            <option value="duplicate">Déjà contactées</option>
+            <option value="excluded">Exclues</option>
+            <option value="error">Erreurs</option>
+          </select>
+        </div>
+        <div class="table-wrap"><table id="comp-table">
+          <thead><tr><th>Entreprise</th><th>Ville</th><th>Site</th><th>Raison</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- Historique -->
+    <section id="historique" class="view" hidden>
+      <h1>Historique des exécutions</h1>
+      <div class="table-wrap"><table id="runs-table">
+        <thead><tr><th>#</th><th>Début</th><th>Déclenchement</th><th>Statut</th><th>Entreprises</th><th>Brouillons</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div class="card" id="run-detail" hidden><h2></h2><ol class="events"></ol></div>
+    </section>
+
+    <!-- Profil -->
+    <section id="profil" class="view" hidden>
+      <h1>Profil</h1>
+      <form id="profile-form" class="card narrow">
+        <p class="muted small">Ces informations remplissent tous les modèles d’e-mail. Le poste visé et le CV sont définis par piste (page « Pistes et CV »).</p>
+        <div class="grid2">
+          <label>Prénom <input name="prenom" required></label>
+          <label>Nom <input name="nom" required></label>
+          <label>Téléphone <input name="telephone"></label>
+          <label>LinkedIn <input name="linkedin" placeholder="https://www.linkedin.com/in/…"></label>
+        </div>
+        <label>Disponibilité <input name="disponibilite" placeholder="immédiatement"></label>
+        <label>Phrase sur ta mobilité (facultatif, ajoutée dans chaque e-mail)
+          <textarea name="mobilite" rows="2" placeholder="ex. Actuellement basé à Tunis, je suis prêt à m’installer en France."></textarea>
+        </label>
+        <div class="row"><button class="primary">Enregistrer et valider</button><span id="profile-state" class="muted"></span></div>
+      </form>
+    </section>
+
+    <!-- Réglages -->
+    <section id="reglages" class="view" hidden>
+      <h1>Réglages</h1>
+      <div class="card">
+        <h2>Gmail</h2>
+        <div id="gmail-state"></div>
+        <form id="cred-form" class="row wrap">
+          <label class="inline">Fichier d’identifiants Google (JSON) <input type="file" name="file" accept=".json,application/json" required></label>
+          <button class="ghost">Importer</button>
+        </form>
+        <div class="row">
+          <a id="gmail-connect" class="button primary" href="/api/gmail/auth">Connecter Gmail</a>
+          <button id="gmail-disconnect" class="ghost">Déconnecter</button>
+        </div>
+        <p class="muted small">Droits demandés : créer des brouillons, lire tes e-mails (doublons et réponses) et créer des libellés « JobPilot/… ». JobPilot n’envoie jamais rien.</p>
+      </div>
+
+      <form id="ft-form" class="card">
+        <h2>France Travail (offres d’emploi)</h2>
+        <div id="ft-state" class="small"></div>
+        <p class="muted small">Gratuit : crée un compte sur <a href="https://francetravail.io" target="_blank" rel="noopener">francetravail.io</a>, puis une application avec l’API « Offres d’emploi v2 ». Importe le fichier JSON d’identifiants téléchargé (le plus simple), ou colle l’identifiant et la clé secrète. Ils restent sur ton ordinateur et la clé n’est jamais réaffichée.</p>
+        <div class="row wrap">
+          <label class="inline">Fichier JSON (identifiants_JobPilot….json) <input type="file" id="ft-file" accept=".json,application/json"></label>
+          <button type="button" id="ft-import" class="primary">Importer le fichier</button>
+          <button type="button" id="ft-retest" class="ghost">Retester</button>
+        </div>
+        <p class="muted small">ou à la main :</p>
+        <div class="grid2">
+          <label>Identifiant client <input name="client_id" autocomplete="off"></label>
+          <label>Clé secrète <input name="client_secret" type="password" autocomplete="off" placeholder="(inchangée si vide)"></label>
+        </div>
+        <div class="row"><button class="primary">Enregistrer et tester</button><button type="button" id="ft-remove" class="ghost">Retirer</button></div>
+      </form>
+
+      <div class="card" id="lists-card">
+        <h2>Mes listes d’entreprises, par pays</h2>
+        <p class="muted small">Une entreprise par ligne : <code>Nom ; https://site.com</code> (ou juste <code>site.com</code>). Elles passent <b>en premier</b> lors des lancements dans ce pays, avec la même vérification : un site qui ne correspond pas est écarté. En plus, JobPilot cherche tout seul via OpenStreetMap, Wikidata et la recherche web.</p>
+        <div class="row wrap flags" id="list-country"></div>
+        <textarea id="list-text" rows="12" placeholder="Telnet ; https://www.telnet-group.com"></textarea>
+        <div class="row"><button type="button" id="list-save" class="primary">Enregistrer la liste</button><span id="list-count" class="muted small"></span></div>
+      </div>
+
+      <form id="settings-form" class="card">
+        <h2>Offres d’emploi</h2>
+        <div class="grid3">
+          <label>Offres publiées depuis
+            <select name="offers_published_days">
+              <option value="1">1 jour</option><option value="3">3 jours</option><option value="7">7 jours</option><option value="14">14 jours</option><option value="31">31 jours</option>
+            </select>
+          </label>
+          <label>Ne pas recontacter une entreprise pendant (jours) <input type="number" name="company_cooldown_days" min="1" max="365"></label>
+        </div>
+        <fieldset><legend>Contrats</legend>
+          <div class="checks row wrap">
+            <label><input type="checkbox" name="ct" value="CDI"> CDI</label>
+            <label><input type="checkbox" name="ct" value="CDD"> CDD</label>
+            <label><input type="checkbox" name="ct" value="MIS"> Intérim</label>
+            <label><input type="checkbox" name="ct" value="LIB"> Freelance</label>
+          </div>
+        </fieldset>
+
+        <h2>Candidatures spontanées</h2>
+        <fieldset><legend>Types d’entreprises</legend><div id="naf-list" class="checks"></div></fieldset>
+        <fieldset><legend>Taille</legend>
+          <div class="checks">
+            <label><input type="checkbox" name="cat" value="PME"> PME (10 à 249 salariés) — conseillé</label>
+            <label><input type="checkbox" name="cat" value="ETI"> ETI (250 à 4 999)</label>
+            <label><input type="checkbox" name="cat" value="GE"> Grandes entreprises</label>
+          </div>
+        </fieldset>
+        <div class="grid3">
+          <label>Entreprises examinées max par exécution <input type="number" name="max_companies_per_run" min="1" max="500"></label>
+          <label>Réexaminer une entreprise sans adresse après (jours) <input type="number" name="recheck_after_days" min="1" max="365"></label>
+        </div>
+
+        <h2>Zone et planification</h2>
+        <label>Départements, pour les offres et les ESN (séparés par des virgules, vide = toute la France)
+          <input name="departements" placeholder="75, 92, 93, 94, 69">
+        </label>
+        <fieldset><legend>Pays du lancement automatique (traités l’un après l’autre)</legend>
+          <div class="checks row wrap" id="sched-countries"></div>
+        </fieldset>
+        <label class="inline"><input type="checkbox" name="schedule_enabled"> Lancer automatiquement</label>
+        <label>Horaire (format cron, heure de Paris) <input name="schedule_cron" placeholder="0 9 * * 1-5"></label>
+        <p class="muted small"><code>0 9 * * 1-5</code> = du lundi au vendredi à 9h. L’exécution continue jusqu’à atteindre les quotas des pistes. L’application doit être ouverte.</p>
+        <button class="primary">Enregistrer les réglages</button>
+      </form>
+    </section>
+  </main>
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js?v=10"></script>
+</body>
+</html>

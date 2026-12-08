@@ -1,0 +1,8 @@
+node_modules/
+# Données personnelles : base des candidatures, CV importés, connexion Gmail, identifiants France Travail
+data/
+# CV personnels (adresse, téléphone)
+CV/
+.env
+*.db
+*.log
