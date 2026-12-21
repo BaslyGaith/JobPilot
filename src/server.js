@@ -14,6 +14,7 @@ import { renderTemplate, TEMPLATE_VARS, OFFER_TEMPLATE_VARS } from './template.j
 import { searchStatus } from './search.js';
 import { DEFAULT_TRACKS } from './tracks.js';
 import { testCredentials } from './francetravail.js';
+import { testAdzuna, testJooble } from './boards.js';
 import { COUNTRIES, COUNTRY_CODES } from './countries.js';
 import { getList, saveList } from './lists.js';
 import { analyzePosting, splitPostings, createPastedDraft } from './paste.js';
@@ -50,6 +51,7 @@ app.get('/api/state', wrap(async (_req, res) => {
     nafCodes: Object.fromEntries(Object.keys(NAF_CODES).map((k) => [k, nafInfo(k)])),
     gmail: await gmail.status(),
     francetravail: { configured: Boolean(ft.client_id && ft.client_secret), client_id: ft.client_id, tested_at: ft.tested_at || null, apis: ft.apis || null },
+    boards: boardsState(),
     run: currentRun(),
     stats,
     companies,
@@ -176,6 +178,47 @@ app.post('/api/francetravail/retest', wrap(async (_req, res) => {
   setKv(db, 'francetravail', { ...cur, tested_at: now(), apis: apisOf(result) });
   res.json(result);
 }));
+// ---------- Sites d'offres (Adzuna, Jooble) ----------
+const boardsConfig = () => getKv(db, 'boards', { adzuna_app_id: '', adzuna_app_key: '', jooble_key: '' });
+const boardsState = () => {
+  const b = boardsConfig();
+  return {
+    adzuna: Boolean(b.adzuna_app_id && b.adzuna_app_key), adzuna_app_id: b.adzuna_app_id || '', adzuna_tested_at: b.adzuna_tested_at || null,
+    jooble: Boolean(b.jooble_key), jooble_tested_at: b.jooble_tested_at || null,
+    remote_at: getKv(db, 'remote_boards_at', null),
+  };
+};
+app.post('/api/boards', wrap(async (req, res) => {
+  const cur = boardsConfig();
+  const next = { ...cur };
+  const id = String(req.body.adzuna_app_id ?? '').trim();
+  const key = String(req.body.adzuna_app_key || '').trim(); // clés jamais renvoyées : vide = garder l'actuelle
+  const jooble = String(req.body.jooble_key || '').trim();
+  const msgs = [];
+  if (id || key) {
+    const creds = { app_id: id || cur.adzuna_app_id, app_key: key || cur.adzuna_app_key };
+    if (!creds.app_id || !creds.app_key) throw new Error('Adzuna : « Application ID » et « Application Key » obligatoires');
+    const r = await testAdzuna(creds);
+    Object.assign(next, { adzuna_app_id: creds.app_id, adzuna_app_key: creds.app_key, adzuna_tested_at: now() });
+    msgs.push(`Adzuna OK (${r.count} offre(s) test)`);
+  }
+  if (jooble) {
+    const r = await testJooble(jooble);
+    Object.assign(next, { jooble_key: jooble, jooble_tested_at: now() });
+    msgs.push(`Jooble OK (${r.count} offre(s) test)`);
+  }
+  if (!msgs.length) throw new Error('Rien à enregistrer : colle au moins une clé');
+  setKv(db, 'boards', next);
+  res.json({ ok: true, message: msgs.join(' · '), boards: boardsState() });
+}));
+app.post('/api/boards/remove', wrap(async (req, res) => {
+  const cur = boardsConfig();
+  if (req.body.which === 'adzuna') Object.assign(cur, { adzuna_app_id: '', adzuna_app_key: '', adzuna_tested_at: null });
+  if (req.body.which === 'jooble') Object.assign(cur, { jooble_key: '', jooble_tested_at: null });
+  setKv(db, 'boards', cur);
+  res.json({ ok: true });
+}));
+
 app.post('/api/francetravail/remove', wrap(async (_req, res) => { setKv(db, 'francetravail', { client_id: '', client_secret: '' }); res.json({ ok: true }); }));
 
 // ---------- Exécutions ----------

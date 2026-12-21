@@ -12,12 +12,13 @@ import { classifyOffer, siteSpecialties } from './tracks.js';
 import { searchOffers, offersAvailable } from './francetravail.js';
 import { searchLaBonneBoite } from './labonneboite.js';
 import { fetchAtsOffers } from './ats.js';
+import { searchAdzuna, searchJooble, fetchRemoteOffers, isFresh, ADZUNA_COUNTRIES, JOOBLE_COUNTRIES } from './boards.js';
 import { countryOf, inCountry } from './countries.js';
 import { osmCompanies } from './osm.js';
 import { listCompanies } from './lists.js';
 import { wikidataCompanies, webSearchCompanies } from './discover.js';
 import {
-  getSettings, getProfile, getTemplates, getTracks, getKv, isExcluded, alreadyApplied, emailAlreadyUsed,
+  getSettings, getProfile, getTemplates, getTracks, getKv, setKv, isExcluded, alreadyApplied, emailAlreadyUsed,
   recentCompanyApplication, isGenericDomain, companyKey, startOfTodayParis, now,
 } from './db.js';
 import { cvPath } from './config.js';
@@ -136,6 +137,9 @@ export async function runAgent(db, gmail, trigger = 'manuel', { only = null, cou
       else log('info', 'Offres France Travail : l’API « Offres d’emploi v2 » n’est pas accordée à ton application (elle se demande désormais par formulaire). Les offres viennent des sites carrières des ESN.');
     }
 
+    // 1 bis. Sites d'offres (Adzuna, Jooble, télétravail) : offres publiées depuis peu, avant le spontané.
+    if (!current.stopRequested && usable.some((t) => ctx.remaining(t) > 0)) await boardsPhase(ctx, usable);
+
     // 2. ESN et entreprises avec une adresse vérifiée : si l'une a une offre ouverte qui correspond à une piste,
     //    le brouillon répond à l'offre avec le CV de la piste ; sinon, candidature spontanée avec le CV général.
     const sp = tracks.find((t) => t.id === 'spontane');
@@ -199,6 +203,62 @@ async function francetravailPhase(ctx, tracks, ft) {
   await processOffers(ctx, [...found.values()], tracks);
 }
 
+const REMOTE_EVERY_MS = 6 * 3600000; // Remotive demande 4 appels par jour au plus
+
+/** Offres récentes des sites d'emploi (API officielles). Sans e-mail → « À postuler toi-même ». */
+export async function boardsPhase(ctx, tracks) {
+  const { db, log, settings, country } = ctx;
+  const days = Number(settings.offers_published_days) || 3;
+  const keys = getKv(db, 'boards', { adzuna_app_id: '', adzuna_app_key: '', jooble_key: '' });
+  const active = tracks.filter((t) => ctx.remaining(t) > 0);
+  const found = new Map();
+  const add = (list) => { for (const o of list) if (isFresh(o.published_at, days)) found.set(`${o.source}|${o.external_id}`, o); };
+  const counts = [];
+
+  const byQuery = async (name, fn) => {
+    let n = 0;
+    for (const t of active) {
+      for (const q of t.queries || []) {
+        if (current?.stopRequested) return;
+        if (current) current.step = `${name} · ${t.label} · « ${q} »`;
+        try {
+          const list = await fn(q);
+          n += list.length;
+          add(list);
+        } catch (err) {
+          log('error', `${name} : ${err.message}`);
+          return;
+        }
+      }
+    }
+    counts.push(`${name} ${n}`);
+  };
+
+  if (ADZUNA_COUNTRIES[country]) {
+    if (keys.adzuna_app_id && keys.adzuna_app_key) await byQuery('Adzuna', (q) => searchAdzuna({ app_id: keys.adzuna_app_id, app_key: keys.adzuna_app_key }, country, q, days, 1));
+    else log('info', 'Adzuna n’est pas configuré (page Réglages) : clé gratuite sur developer.adzuna.com.');
+  }
+  if (JOOBLE_COUNTRIES[country]) {
+    if (keys.jooble_key) await byQuery('Jooble', (q) => searchJooble(keys.jooble_key, country, q, days));
+    else log('info', 'Jooble n’est pas configuré (page Réglages) : clé gratuite sur jooble.org/api/about.');
+  }
+
+  // Télétravail : une fois toutes les 6 heures au plus, quel que soit le pays de l'exécution.
+  const last = getKv(db, 'remote_boards_at', null);
+  if (!current?.stopRequested && (!last || Date.now() - new Date(last).getTime() > REMOTE_EVERY_MS)) {
+    if (current) current.step = 'Offres en télétravail (Arbeitnow, Remotive, Remote OK, Himalayas)';
+    const r = await fetchRemoteOffers(days);
+    setKv(db, 'remote_boards_at', now());
+    for (const e of r.errors) log('skip', `Télétravail · ${e}`);
+    add(r.offers);
+    counts.push(`télétravail ${r.offers.length} (${Object.entries(r.counts).map(([k, v]) => `${k} ${v}`).join(', ')})`);
+  }
+
+  if (!counts.length) return;
+  log('info', `Sites d’offres (publiées depuis ${days} jour(s) au plus) : ${counts.join(' · ')} → ${found.size} offre(s) distincte(s).`);
+  await processOffers(ctx, [...found.values()], tracks);
+}
+
 async function atsPhase(ctx, tracks) {
   const { db, log } = ctx;
   if (!tracks.some((t) => ctx.remaining(t) > 0)) return;
@@ -213,7 +273,8 @@ async function atsPhase(ctx, tracks) {
     current.step = `Offres de ${c.name} (${ats.kind})`;
     try {
       const offers = await fetchAtsOffers(ats, c);
-      all.push(...offers.filter((o) => inCountry(o.city, ctx.country)));
+      // Seulement les offres récentes (réglage « Offres publiées depuis », 3 jours par défaut).
+      all.push(...offers.filter((o) => inCountry(o.city, ctx.country) && isFresh(o.published_at, Number(ctx.settings.offers_published_days) || 3)));
     } catch (err) {
       log('skip', `${c.name} : offres ${ats.kind} illisibles (${err.message})`);
     }
@@ -233,7 +294,8 @@ export async function processOffers(ctx, offers, tracks) {
     const c = classifyOffer(o, tracks);
     if (c) ranked.push({ o, c });
   }
-  ranked.sort((a, b) => Number(Boolean(b.o.email)) - Number(Boolean(a.o.email)) || b.c.score - a.c.score);
+  ranked.sort((a, b) => Number(Boolean(b.o.email)) - Number(Boolean(a.o.email)) || b.c.score - a.c.score
+    || String(b.o.published_at || '').localeCompare(String(a.o.published_at || '')));
   for (const { o, c } of ranked) {
     if (current.stopRequested) return;
     const track = tracks.find((t) => t.id === c.track);

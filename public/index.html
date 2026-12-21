@@ -269,6 +269,25 @@
         <div class="row"><button class="primary">Enregistrer et tester</button><button type="button" id="ft-remove" class="ghost">Retirer</button></div>
       </form>
 
+      <form id="boards-form" class="card">
+        <h2>Sites d’offres d’emploi (offres récentes)</h2>
+        <div id="boards-state" class="small"></div>
+        <p class="muted small">JobPilot lit ces sites par leur API officielle et ne garde que les offres publiées depuis le délai choisi plus bas (« Offres publiées depuis », 3 jours par défaut). Les offres sans e-mail vont dans « À postuler toi-même », avec le lien d’origine. Les clés restent sur ton ordinateur et ne sont jamais réaffichées.</p>
+        <h3>Adzuna <span class="muted small">— 🇫🇷 🇧🇪, clé gratuite</span></h3>
+        <p class="muted small">Crée un compte sur <a href="https://developer.adzuna.com/signup" target="_blank" rel="noopener">developer.adzuna.com</a>, puis copie « Application ID » et « Application Key » (page « Dashboard → API Access Details »).</p>
+        <div class="grid2">
+          <label>Application ID <input name="adzuna_app_id" autocomplete="off"></label>
+          <label>Application Key <input name="adzuna_app_key" type="password" autocomplete="off" placeholder="(inchangée si vide)"></label>
+        </div>
+        <h3>Jooble <span class="muted small">— 🇫🇷 🇧🇪 🇱🇺 🇹🇳, clé gratuite sur demande</span></h3>
+        <p class="muted small">Demande une clé sur <a href="https://jooble.org/api/about" target="_blank" rel="noopener">jooble.org/api/about</a> ; elle arrive par e-mail.</p>
+        <label>Clé Jooble <input name="jooble_key" type="password" autocomplete="off" placeholder="(inchangée si vide)"></label>
+        <div class="row"><button class="primary">Enregistrer et tester</button>
+          <button type="button" id="adzuna-remove" class="ghost">Retirer Adzuna</button>
+          <button type="button" id="jooble-remove" class="ghost">Retirer Jooble</button></div>
+        <p class="muted small">Sans clé, toujours actifs : offres en télétravail ouvertes à l’Europe ou au monde, d’Arbeitnow, Remotive, Remote OK et Himalayas (lues au plus une fois toutes les 6 heures).</p>
+      </form>
+
       <div class="card" id="lists-card">
         <h2>Mes listes d’entreprises, par pays</h2>
         <p class="muted small">Une entreprise par ligne : <code>Nom ; https://site.com</code> (ou juste <code>site.com</code>). Elles passent <b>en premier</b> lors des lancements dans ce pays, avec la même vérification : un site qui ne correspond pas est écarté. En plus, JobPilot cherche tout seul via OpenStreetMap, Wikidata et la recherche web.</p>

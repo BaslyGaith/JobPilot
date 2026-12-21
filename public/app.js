@@ -389,6 +389,16 @@ function fillSettings() {
   $('#ft-form').elements.client_secret.value = '';
   $('#ft-remove').hidden = !ft.configured;
 
+  const b = state.boards || {};
+  $('#boards-state').innerHTML = `<p>${b.adzuna ? `✓ Adzuna connecté (${esc(b.adzuna_app_id)}), testé le ${fmt(b.adzuna_tested_at)}` : '✗ Adzuna non configuré'}<br>
+    ${b.jooble ? `✓ Jooble connecté, testé le ${fmt(b.jooble_tested_at)}` : '✗ Jooble non configuré'}<br>
+    ✓ Télétravail (sans clé)${b.remote_at ? `, dernière lecture le ${fmt(b.remote_at)}` : ''}</p>`;
+  $('#boards-form').elements.adzuna_app_id.value = b.adzuna_app_id || '';
+  $('#boards-form').elements.adzuna_app_key.value = '';
+  $('#boards-form').elements.jooble_key.value = '';
+  $('#adzuna-remove').hidden = !b.adzuna;
+  $('#jooble-remove').hidden = !b.jooble;
+
   const s = state.settings;
   $('#naf-list').innerHTML = Object.entries(state.nafCodes).map(([code, info]) =>
     `<label><input type="checkbox" name="naf" value="${code}" ${s.naf_codes.includes(code) ? 'checked' : ''}> ${esc(info.label)} <span class="muted small">${code}</span></label>`).join('');
@@ -427,6 +437,16 @@ $('#ft-form').onsubmit = guard(async (e) => {
   toast('France Travail connecté');
   await refresh(); fillSettings();
 });
+$('#boards-form').onsubmit = guard(async (e) => {
+  e.preventDefault();
+  toast('Test des clés…');
+  const r = await api('/api/boards', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) });
+  toast(r.message);
+  await refresh(); fillSettings();
+});
+for (const which of ['adzuna', 'jooble']) {
+  $(`#${which}-remove`).onclick = guard(async () => { await api('/api/boards/remove', { method: 'POST', body: { which } }); await refresh(); fillSettings(); });
+}
 // ---------- Listes d'entreprises par pays ----------
 let listCountry = 'TN';
 async function loadList() {
